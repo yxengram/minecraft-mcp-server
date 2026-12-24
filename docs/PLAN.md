@@ -2117,3 +2117,11 @@ M19 的 26 步都已在本地提交（最后一个是 af85ff4），没有推送�
 - **npx 检查（E-046）**：用空的 npm 缓存运行 `npx -y @yxengram/minecraft-mcp-autopilot@3.0.0 --version`，输出 3.0.0。另装进空项目：dist 与本地构建相同；18 个协议相关包的版本都与 npm-shrinkwrap.json 相符；567 个包的 registry 签名通过；冒烟测试 18 项 PASS。
 - **没有做成的一项**：用 npx 的 `--check` 进测试世界时，世界已关闭，得到 `FAIL … Nothing is listening on localhost:63320`，退出码 1。报错符合约定；加入游戏这一步没有用 npm 上的包验证过，但 dist 与实机测试过的相同。
 - **还没做**：换成 Trusted Publishing，并删除 NPM_TOKEN 与 npm 上的 token。npm 在发布日志里提醒，能绕过 2FA 的 token 正在被限制直接发布。
+
+### 2026-12-25 M19：换成 Trusted Publishing
+
+- **所有者做的**（所有者报告；npm 的设置页只有本人能看）：在 npm 的包设置里加上 GitHub Actions 为 Trusted Publisher（仓库 yxengram/minecraft-mcp-server，工作流 release.yml，环境 release；Allowed actions 勾 `npm publish`，不勾 `npm dist-tag`），并删除 npm 上的 token。
+- **代理查过的**：release 环境与仓库的 secret 都是 0 个；环境的审批人 yxengram 与只允许 `v*` 标签都还在；npm 上仍是 3.0.0、公开。
+- **工作流不用改**：没有 NPM_TOKEN 时 NODE_AUTH_TOKEN 为空。读了本机 npm 的 `lib/utils/oidc.js`：在 GitHub Actions 里，npm publish 先换取临时凭证，再用它覆盖原来的 token。
+- **没有验证的**：用 Trusted Publishing 真正发布一次。只有下一次发布时才会运行；如果那时失败，先核对 npm 上的这几项设置。
+- **CONTRIBUTING**：Releasing 一节补上 Allowed actions 要勾 `npm publish`。
