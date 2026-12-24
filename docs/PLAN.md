@@ -2051,3 +2051,20 @@ M19 的 26 步都已在本地提交（最后一个是 af85ff4），没有推送�
 - **结果**：`test-live-world.mjs 63320 --allow-world-changes` 无 key、有 key 各一轮，都一次通过（43 步与 43 步全部 ok，67 个工具都调用到），每轮约 5 分钟。
 - **扩展**：上一条中的 .mcpb（48d47c1b…a25c0）没有再变，连同更新过的 build/owner-check-3.0.0.md 发给所有者，取代先前的那一份。
 - **还没做**：推送与 CI。
+
+### 2026-12-25 M19：推送 4325996，CI 通过
+
+- **推送**（所有者选“推送”）：主检出 extra-tools 由 2220acc 快进到 4325996，共 4 个提交（上次 CI 的记录、26.1.2 的决定与依赖审计、E-057、E-057 的实机记录），`git push github extra-tools`。
+- **CI**：运行 51600350535（CI Build，push）四个作业全部通过（ubuntu Node 22.x、24.x，macOS、Windows Node 22.x），每个作业 1596 个单元测试通过。更新后的依赖在三个系统上都正常。
+
+### 2026-12-25 M19：E-043 与 E-041 的实机检查
+
+所有者打开世界，代理连接；都是 26.1.2，不带 key，bot 名 MCPWorldTest。对应「M19：「全部步骤之后留给所有者的事」的答复」第 6、7 件。
+
+- **E-043 ①，同一 Port Number 两次打开**：测试世界 mcpTest 用 63320 打开，`--check` 退出码 0；所有者关掉世界后再用 63320 打开，`--check` 仍为 0，--port 没有变。通过。
+- **E-043 ②，新建的原版世界**：所有者新建一个 26.1.2 世界并 Open to LAN（63320），`--check` 报 `OK joined 127.0.0.1:63320 as MCPWorldTest (offline account)` 与 `OK Minecraft 26.1.2 (protocol 775)`，退出码 0。离线账号被接受，README 的 Accounts 一节不用改。
+- **E-041，路标按世界分开**：用一个临时路标文件，没有动默认的文件。
+  - 在 mcpTest 里用 set-waypoint 存一个路标，list-waypoints 列出它。
+  - 新世界（同一主机、同一端口、同一文件）里 list-waypoints 回复 “No waypoints saved”。
+  - 回到 mcpTest，原来的路标仍在，坐标不变。通过。
+- **还留给所有者的**：扩展安装检查（E-047、E-044、E-045），发布本身，发布后的 npx 检查（E-046）。
