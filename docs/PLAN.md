@@ -2088,3 +2088,13 @@ M19 的 26 步都已在本地提交（最后一个是 af85ff4），没有推送�
 - **扩展**：重新构建，15862816 字节，SHA-256 fc4f6c8b…a918e，取代 48d47c1b…。
 - **实机测试**（mcpTest，LAN 63320，最终代码）：`test-live-world.mjs 63320 --allow-world-changes` 无 key、有 key 各一轮，都通过（各 43 步，67 个工具都调用到）。加等待之前的代码也各跑过一轮，同样通过。
 - **还没做**：所有者用新的 .mcpb 重新安装并确认 bot 只加入一次；没有推送，CI 没有跑。
+
+### 2026-12-25 M19：E-058 在 Claude Desktop 中的检查（macOS）
+
+- **做法**：所有者在 Claude Desktop 19.56994.1 里重新安装 fc4f6c8b… 那一份（安装后的 dist 与构建的相同），无 key、有 key 各用一次；代理对照 Claude 的 main.log 与游戏的 latest.log。
+- **启动时不加入**：两次使用之前的每次启动，Claude 都启动了三份服务器，都只写 “The bot joins localhost:63320 at the first tool call”；游戏里没有加入消息，直到第一次调用（启动后 47 秒与 21 秒）。
+- **只加入一次**：两次使用各有一条 “ClaudeBot 加入了游戏”，没有踢出；中间唯一一次退出是所有者重启 Claude。从开始连接到出生约 1.5 秒。
+- **key**：没填时日志为 OFFLINE（no OPENROUTER_API_KEY），填上后为 online。32 个日志文件里都搜不到 `sk-or-`。
+- **服务器说明（E-045）**：Claude Desktop 的 Code 标签页把说明的全文交给了会话里的模型。
+- **重新安装后设置回到默认值**：端口变回 25565，key 为空，要重填。没有确认所有者是否先卸载了旧版。
+- **还等所有者答复**：坐标与方块对不对、工具标题、钥匙串条目；Windows。
