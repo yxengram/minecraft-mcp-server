@@ -2106,3 +2106,14 @@ M19 的 26 步都已在本地提交（最后一个是 af85ff4），没有推送�
 - **推送前的状态**：没有 v* 标签、没有 Release；npm 上没有 @yxengram/minecraft-mcp-autopilot（404）；GitHub 的 release 环境还没有建。
 - **CI 51611674319（409b69f）**：ubuntu 两项与 Windows 通过。macOS 一项排队 15 分钟没有分到机器，被 GitHub 取消，一步都没有跑；已只重跑这一项，写这条时仍在排队。
 - **留给所有者的**：先建 release 环境（自己为审批人，只允许 v* 标签）并放好 npm token，再打标签 v3.0.0、批准发布；之后代理做 npx 检查（E-046）。
+
+### 2026-12-25 M19：3.0.0 发布
+
+- **推送与 CI**：b5ef39f 推送到 extra-tools，运行 51615376130 四个作业全部通过（ubuntu Node 22.x、24.x，macOS、Windows Node 22.x），每个作业 1604 个单元测试通过。
+- **发布环境**：release 环境由所有者建立：审批人 yxengram，只允许 `v*` 标签，secret NPM_TOKEN 只在这个环境里。
+- **发布**：所有者推送标签 v3.0.0（指向 b5ef39f）并批准；运行 51616701268 的 verify 与 publish 都通过。publish 任务是第一次真正运行。
+- **GitHub Release v3.0.0**：有 .tgz（310887 字节）与 .mcpb（15928538 字节，SHA-256 fb044eb8…bdc46）。从 releases/latest 下载的 .mcpb 与 Release 的摘要相同，解开后冒烟测试 18 项 PASS；与所有者在 macOS 上装的 fc4f6c8b… 相比，只有 README.md 不同，并多一个 npm-shrinkwrap.json。
+- **npm**：上传后约 5 分钟才能查到（日志写明包在处理中）。版本 3.0.0，latest 指向它，75 个文件，shasum 与发布日志一致，有 provenance。
+- **npx 检查（E-046）**：用空的 npm 缓存运行 `npx -y @yxengram/minecraft-mcp-autopilot@3.0.0 --version`，输出 3.0.0。另装进空项目：dist 与本地构建相同；18 个协议相关包的版本都与 npm-shrinkwrap.json 相符；567 个包的 registry 签名通过；冒烟测试 18 项 PASS。
+- **没有做成的一项**：用 npx 的 `--check` 进测试世界时，世界已关闭，得到 `FAIL … Nothing is listening on localhost:63320`，退出码 1。报错符合约定；加入游戏这一步没有用 npm 上的包验证过，但 dist 与实机测试过的相同。
+- **还没做**：换成 Trusted Publishing，并删除 NPM_TOKEN 与 npm 上的 token。npm 在发布日志里提醒，能绕过 2FA 的 token 正在被限制直接发布。
