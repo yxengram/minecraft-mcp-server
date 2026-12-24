@@ -109,6 +109,8 @@ LLM 每一轮“观察、思考、调用工具”都要几秒，而 Minecraft �
 3. 在扩展的设置里填世界的 **LAN port**（局域网端口）。在局域网世界界面填一个固定的 Port Number（见[第 2 步](#2-对局域网开放世界)），这项设置就不用再改。还可以填 **Bot name**（机器人的名字，默认 `LLMBot`，见[账号（Accounts）](#账号accounts)）和你的 **OpenRouter API key**（见[2 分钟取得 OpenRouter key](#2-分钟取得-openrouter-key)）。世界在本机时，**Minecraft host** 保持 `localhost`。
 4. 按[第 2 步](#2-对局域网开放世界)对局域网开放世界，然后[开始玩](#4-开始玩)。第 1、3 步只用于 npx 方式。
 
+扩展在 macOS 的 Claude Desktop 里实际装过，在 Windows 上还没有。服务器本身在 Windows 上也做过自动测试，所以在 Windows 上扩展有问题时，请改用下面的 npx 方式。
+
 key 是敏感（sensitive）设置，由 Claude Desktop 自己保管；服务器只经环境变量 `OPENROUTER_API_KEY` 取得它，它从不出现在服务器的命令行里。没有 key 时本能离线，与 npx 方式相同。有 key 时机器人发送什么，见[隐私与费用](#隐私与费用)；扩展的说明里写的也是这些。
 
 扩展只有这四项设置。要用 `--allow-commands`、`--greeting`、`--waypoint-file`、`--decision-model` 或 `--call-limit-seconds`，请改用下面的 npx 方式运行服务器。

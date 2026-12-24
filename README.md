@@ -109,6 +109,8 @@ In Claude Desktop, the simplest way is to [install the extension](#claude-deskto
 3. In the extension's settings, enter the **LAN port** of your world. Enter a fixed Port Number on the LAN World screen ([step 2](#2-open-a-world-to-lan)), and this setting never has to change. If you like, also enter a **Bot name** (default `LLMBot`; see [Accounts](#accounts)) and your **OpenRouter API key** ([get one in 2 minutes](#get-an-openrouter-key-in-2-minutes)). **Minecraft host** stays `localhost` for a world on this computer.
 4. Open the world to LAN as in [step 2](#2-open-a-world-to-lan), then [play](#4-play). Steps 1 and 3 are only for npx.
 
+The extension has been tried in Claude Desktop on macOS, not yet on Windows. The server itself is tested on Windows too, so if the extension gives trouble there, use npx as below.
+
 The key is a sensitive setting, which Claude Desktop keeps itself; the server gets it only through the `OPENROUTER_API_KEY` environment variable, never on its command line. Without a key the instinct is offline, as with npx. What the bot sends with a key is in [Privacy and cost](#privacy-and-cost); the extension's description says the same.
 
 The extension has only these four settings. For `--allow-commands`, `--greeting`, `--waypoint-file`, `--decision-model` or `--call-limit-seconds`, run the server with npx as below instead.
