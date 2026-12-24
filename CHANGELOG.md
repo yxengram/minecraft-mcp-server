@@ -4,7 +4,7 @@ All notable changes to this project are written down in this file. The format is
 
 Versions up to 2.0.4 are the upstream project's; their tags have no `v` prefix. This fork's releases start at 3.0.0, tagged `v3.0.0`.
 
-## [Unreleased]
+## [3.0.0] - 2026-12-25
 
 The first release of this fork. It builds on upstream version 2.0.4 (upstream `main` at `240c8ce`) and upstream pull request #274 for Minecraft 26.1.2, by lifat; see "Where this project comes from" in the README. Every upstream tool keeps its name and arguments. The README lists all the tools.
 
