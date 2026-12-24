@@ -2017,3 +2017,18 @@ M19 的 26 步都已在本地提交（最后一个是 af85ff4），没有推送�
   - 实机记录与扩展重新构建的记录。
   主检出推送前没有未提交的改动；随后 `git push github extra-tools`。
 - **CI**：运行 41216907905（CI Build，push）四个作业全部通过（ubuntu Node 22.x、24.x，macOS、Windows Node 22.x）。每个作业的单元测试都是 1596 个通过、没有未捕获的异常。E-055 的 tests/_no-network.ts 经 ava.require 由 tsx 载入，在三个系统与 Node 22、24 上都正常。
+
+### 2026-12-24 M19：3.0.0 按 26.1.2 发布；发布前复查与依赖审计
+
+- **起因**：所有者先问上游现在是否支持最新的 Minecraft 客户端，查完后选“按 26.1.2 发布”。
+- **上游的情况**（2026-12-24 查 Mojang 的版本清单、npm 与 GitHub）：
+  - 最新正式版是 26.4.1（2026-12-17）；26.1.2 之后还有 26.2、26.3、26.4。
+  - 上游 yuniko-software/minecraft-mcp-server：主分支仍是 240c8ce（2026-04-04），README 写支持 1.21.11，26.1.2 的 PR #274 没有合并。
+  - mineflayer 4.39.1、minecraft-protocol 1.68.0、minecraft-data 3.120.0 都只到 26.1；26.2～26.4.1 的 PR 都没有合并。
+- **决定**：3.0.0 只支持 26.1.2，不锁定没有合并的分支。mineflayer 发布 26.4 支持之后再规划升级（建议 3.1.0）。26.4.1 没有实测。
+- **发布前复查**（只读）：extra-tools 仍是 2220acc；`release` environment 还没有建；没有 v* 标签与 Release；npm 上还没有 @yxengram/minecraft-mcp-autopilot。
+- **依赖审计**：`npm audit --omit=dev` 报 20 个有问题的包（2 critical、9 high、9 moderate）。包带 npm-shrinkwrap.json，用户装到的就是这些版本。
+  - **实际加载的**：用模块加载钩子运行 `dist/main.js --check`（连接关闭的本地端口）。两个 critical（cross-spawn、proxy-addr）没有加载，hono、express-rate-limit、body-parser、qs 等 SDK 的 HTTP 部分也没有；服务器只用 stdio。加载了的有 @modelcontextprotocol/sdk、ajv、fast-uri、semver、zod、uuid 与经 mineflayer 引入的 prismarine-auth、@azure/msal-node、yggdrasil。
+  - **可以在现有版本范围内更新的**（`npm audit fix --dry-run`，没有写入）：13 个，包括两个 critical，SDK 由 1.27.1 到 1.32.3。
+  - **不能的**：zod（要升到 4，不兼容）；uuid 与引入它的 mineflayer、minecraft-protocol、prismarine-auth、@azure/msal-node、yggdrasil（要等 mineflayer 一方更新）。
+- **没有做**：没有改依赖，等所有者决定。要更新的话应在扩展安装检查之前做，因为 .mcpb 要重新构建。
