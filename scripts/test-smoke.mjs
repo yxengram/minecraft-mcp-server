@@ -331,13 +331,45 @@ async function checkConnectionError(client) {
       report(true, name, firstLine(text));
       return;
     }
-    // The first attempt may still be under way; the contract counts this answer as normal.
+    // An attempt may still be under way; the contract counts this answer as normal.
     if (result.isError && text.startsWith('Bot is connecting')) {
       await sleep(500);
       continue;
     }
     report(false, name, `${result.isError ? 'error' : 'success'}: ${firstLine(text)}`);
     return;
+  }
+}
+
+// E-058: the bot joins at the first tool call. A client that only starts the server and lists the tools, as the spare copy
+// that Claude Desktop starts does, never reaches the game. The port listens, so every attempt to join is counted.
+async function checkJoinsOnFirstCall(entry) {
+  const name = 'the server connects to the game at the first tool call, not before';
+  let connections = 0;
+  const listener = createServer(socket => {
+    connections += 1;
+    socket.destroy();
+  });
+  await new Promise((resolve, reject) => {
+    listener.once('error', reject);
+    listener.listen(0, '127.0.0.1', resolve);
+  });
+  const client = new Client(CLIENT_INFO);
+  const args = ['--host', '127.0.0.1', '--port', String(listener.address().port), '--username', 'SmokeTest'];
+  const transport = new StdioClientTransport({ command: process.execPath, args: [entry, ...args], stderr: 'pipe' });
+  captureStderr('the first-call run', transport.stderr);
+  try {
+    await client.connect(transport, { timeout: 15000 });
+    await client.listTools(undefined, { timeout: 10000 });
+    await sleep(1500);
+    const before = connections;
+    await client.callTool({ name: 'get-position', arguments: {} }, undefined, { timeout: 20000 });
+    report(before === 0 && connections > 0, name, `${before} connection(s) before the call, ${connections} after`);
+  } catch (error) {
+    report(false, name, error.message);
+  } finally {
+    await client.close();
+    await new Promise(resolve => listener.close(resolve));
   }
 }
 
@@ -412,6 +444,7 @@ async function smoke(entryArg) {
   const args = ['--host', '127.0.0.1', '--port', String(port), '--username', 'SmokeTest'];
   await checkSelfCheck(entry, args, port);
   await checkMcp(entry, args, pkg);
+  await checkJoinsOnFirstCall(entry);
   await checkShutdown(entry, args);
 }
 

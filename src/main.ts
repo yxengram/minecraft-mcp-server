@@ -83,7 +83,7 @@ async function main() {
   const waypointStore = new WaypointStore(config.waypointFile ?? defaultWaypointFile(), config.host);
   const autopilot = new Autopilot({ events: eventStore, waypoints: waypointStore, decisionModel: config.decisionModel, log });
   // The key is checked once now and again on every join (E-036); the result goes to stderr and an instinct event,
-  // and get-policy shows it before the bot joins. Not awaited: connecting does not wait for OpenRouter.
+  // and get-policy shows it. Not awaited: serving MCP does not wait for OpenRouter.
   void autopilot.checkDecisionModel();
 
   // Public chat to read-chat and chat events, whispers to whisper events; only listed speakers reach the triage (E-035).
@@ -105,7 +105,8 @@ async function main() {
     }
   );
 
-  connection.connect();
+  // The bot joins at the first tool call, not here (E-058): Claude Desktop starts two copies of the server at once, and
+  // their bots, which have the same name, would push each other off the game.
 
   // Name and version come from package.json (F-049, E-024); the name is the command name, without the package's scope.
   // The instructions (F-056, E-045) reach the client in the initialize result.
@@ -152,6 +153,7 @@ async function main() {
   await server.connect(transport);
   // After connect, so the line means stdio is being served: F-051 (c) waits for it before closing stdin.
   log('info', `${COMMAND_NAME} v${PACKAGE_VERSION}, tested with Minecraft ${SUPPORTED_MINECRAFT_VERSION}`);
+  log('info', `The bot joins ${config.host}:${config.port} at the first tool call`);
 }
 
 main().catch((error) => {

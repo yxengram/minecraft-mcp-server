@@ -6,10 +6,10 @@
  * so 50 s is only ever the default. Backticks go around tool names (F-055's TOOL_NAMES) and nothing else.
  */
 export const SERVER_INSTRUCTIONS = [
-  'First call `get-observation` (position, health, inventory, entities) and `get-policy` (instinct state).',
+  'First call `get-observation` (joins the game; position, health, inventory, entities) and `get-policy` (instinct state).',
   'The instinct handles sudden dangers and may interrupt your command when urgent. Before a deliberate risk (diving, ' +
-    'digging down, fighting, lava), set instinct.intent with `set-policy`, and set it to "" after. If `get-policy` ' +
-    'shows the instinct offline or off, the bot does not dodge or eat by itself.',
+    'digging down, fighting, lava), set instinct.intent with `set-policy`, and set it to "" after. With the ' +
+    'instinct offline or off, the bot does not dodge or eat by itself.',
   'Use `start-task` for long jobs and wait for task_done, task_failed or task_cancelled with `wait-for-event` (max ' +
     '55 s per call; repeat, do not poll). Body commands, `collect-block` and `lead-animal` reply within the call limit ' +
     '(50 s by default); those two reply "Still …" if their task goes on. A move or region tool out of time says how ' +

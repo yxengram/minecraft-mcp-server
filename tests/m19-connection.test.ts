@@ -7,7 +7,7 @@ import { Vec3 } from 'vec3';
 import minecraftData from 'minecraft-data';
 import minecraftProtocol from 'minecraft-protocol';
 import type mineflayer from 'mineflayer';
-import { BotConnection, CONNECT_TIMEOUT_MS } from '../src/bot-connection.js';
+import { BotConnection, CONNECT_TIMEOUT_MS, SURROUNDINGS_WAIT_MS } from '../src/bot-connection.js';
 import { explainFailure, kickInfo } from '../src/connection-errors.js';
 import { ToolFactory } from '../src/tool-factory.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -391,6 +391,151 @@ test.serial('E-021 cleanup lets go of a connecting bot with bot.end("Server shut
   t.true(s.bots[0].end.calledOnceWith('Server shutting down'));
   await s.clock.tickAsync(CONNECT_TIMEOUT_MS);
   t.true(s.callbacks.onEvent.neverCalledWith('disconnected'), 'the watchdog does not fire after shutdown');
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// E-058: the first tool call joins the game, and calls made during an attempt wait for it.
+// ---------------------------------------------------------------------------------------------------------------
+
+test.serial('E-058 the first call joins at once, without the reconnect delay', async (t) => {
+  const s = setup();
+  t.teardown(() => s.clock.restore());
+  t.true(s.createBot.notCalled, 'nothing joins before a call');
+
+  const reply = s.connection.checkConnectionAndReconnect();
+  t.true(s.createBot.calledOnce, 'no delay before the first attempt');
+  s.bots[0].emit('spawn');
+  await s.clock.tickAsync(100);
+  t.deepEqual(await reply, { connected: true });
+});
+
+test.serial('E-058 calls made at the same time share one attempt, and all go on once the bot has joined', async (t) => {
+  const s = setup();
+  t.teardown(() => s.clock.restore());
+  const replies = [1, 2, 3].map(() => s.connection.checkConnectionAndReconnect());
+  await s.clock.tickAsync(2000);
+  s.bots[0].emit('spawn');
+  await s.clock.tickAsync(100);
+  t.deepEqual(await Promise.all(replies), [{ connected: true }, { connected: true }, { connected: true }]);
+  t.true(s.createBot.calledOnce);
+});
+
+test.serial('E-058 calls made at the same time all say why their attempt failed', async (t) => {
+  const s = setup();
+  t.teardown(() => s.clock.restore());
+  const replies = [1, 2, 3].map(() => s.connection.checkConnectionAndReconnect());
+  await s.clock.tickAsync(300);
+  s.bots[0].emit('error', errno('ECONNREFUSED', 'connect ECONNREFUSED 127.0.0.1:25565'));
+  await s.clock.tickAsync(100);
+  for (const { connected, message } of await Promise.all(replies)) {
+    t.false(connected);
+    t.true(message!.startsWith(`${CANNOT_CONNECT}: Nothing is listening on localhost:25565`), message);
+  }
+  t.true(s.createBot.calledOnce);
+});
+
+test.serial('E-058 a call that waits for an attempt without a result says so and starts no other', async (t) => {
+  const s = setup();
+  t.teardown(() => s.clock.restore());
+  void s.connection.checkConnectionAndReconnect();
+  await s.clock.tickAsync(1000);
+  const later = s.connection.checkConnectionAndReconnect();
+  await s.clock.tickAsync(CALL_WAIT_MS);
+  t.deepEqual(await later, { connected: false, message: 'Bot is connecting to the Minecraft server. Please wait a moment and try again.' });
+  t.true(s.createBot.calledOnce);
+});
+
+/** A world whose chunks arrive on demand, and the server's view distance. The fake bot stands in chunk (0, 0). */
+function giveWorld(bot: FakeBot, viewDistance = 10) {
+  const loaded = new Set<string>();
+  Object.assign(bot, {
+    game: { serverViewDistance: viewDistance },
+    world: { getColumn: (x: number, z: number) => (loaded.has(`${x},${z}`) ? {} : undefined) }
+  });
+  return (reach: number) => {
+    for (let x = -reach; x <= reach; x++) for (let z = -reach; z <= reach; z++) loaded.add(`${x},${z}`);
+  };
+}
+
+test.serial('E-058 calls right after a join wait for the chunks 64 blocks around the bot, and later calls do not', async (t) => {
+  const s = setup();
+  t.teardown(() => s.clock.restore());
+  const first = s.connection.checkConnectionAndReconnect();
+  const load = giveWorld(s.bots[0]);
+  s.bots[0].emit('spawn');
+  const second = s.connection.checkConnectionAndReconnect();
+  const seen = [watch(first), watch(second)];
+  load(3);
+  await s.clock.tickAsync(1000);
+  t.deepEqual(seen.map(call => call.settled), [false, false], 'part of the land is still missing');
+  load(4);
+  await s.clock.tickAsync(100);
+  t.deepEqual(await Promise.all([first, second]), [{ connected: true }, { connected: true }]);
+
+  giveWorld(s.bots[0]);
+  const later = watch(s.connection.checkConnectionAndReconnect());
+  await s.clock.tickAsync(0);
+  t.true(later.settled, 'only a join is waited for');
+});
+
+test.serial('E-058 a small view distance or chunks that never come do not hold a call back for long', async (t) => {
+  const near = setup();
+  t.teardown(() => near.clock.restore());
+  const reply = watch(near.connection.checkConnectionAndReconnect());
+  giveWorld(near.bots[0], 2)(1);
+  near.bots[0].emit('spawn');
+  await near.clock.tickAsync(200);
+  t.true(reply.settled, 'view distance 2: the 3 x 3 chunks are all it asks for');
+  near.clock.restore();
+
+  const s = setup();
+  t.teardown(() => s.clock.restore());
+  const capped = s.connection.checkConnectionAndReconnect();
+  const seen = watch(capped);
+  giveWorld(s.bots[0]);
+  s.bots[0].emit('spawn');
+  await s.clock.tickAsync(SURROUNDINGS_WAIT_MS - 100);
+  t.false(seen.settled);
+  await s.clock.tickAsync(300);
+  t.deepEqual(await capped, { connected: true });
+});
+
+test.serial('E-058 a bot kicked while a call waits for the chunks is not reported as connected', async (t) => {
+  const s = setup();
+  t.teardown(() => s.clock.restore());
+  const reply = s.connection.checkConnectionAndReconnect();
+  giveWorld(s.bots[0]);
+  s.bots[0].emit('spawn');
+  await s.clock.tickAsync(500);
+  s.bots[0].quit = sinon.stub();
+  s.bots[0].emit('kicked', '{"translate":"multiplayer.disconnect.duplicate_login"}', true);
+  s.bots[0].emit('end', 'disconnect.quitting');
+  await s.clock.tickAsync(CALL_WAIT_MS);
+  const { connected, message } = await reply;
+  t.false(connected);
+  t.true(message!.startsWith(`${CANNOT_CONNECT}: Another player or bot named Bot joined`), message);
+});
+
+test.serial('E-058 a kicked bot stays out until the next call, which waits for the reconnect delay as before', async (t) => {
+  const s = setup();
+  t.teardown(() => s.clock.restore());
+  void s.connection.checkConnectionAndReconnect();
+  s.bots[0].emit('spawn');
+  await s.clock.tickAsync(100);
+  s.bots[0].quit = sinon.stub();
+  s.bots[0].emit('kicked', '{"translate":"multiplayer.disconnect.duplicate_login"}', true);
+  s.bots[0].emit('end', 'disconnect.quitting');
+  await s.clock.tickAsync(10 * 60 * 1000);
+  t.true(s.createBot.calledOnce, 'two copies of the server do not push each other off in a loop');
+
+  const reply = s.connection.checkConnectionAndReconnect();
+  await s.clock.tickAsync(RECONNECT_DELAY_MS - 1);
+  t.true(s.createBot.calledOnce);
+  await s.clock.tickAsync(1);
+  t.true(s.createBot.calledTwice);
+  s.bots[1].emit('spawn');
+  await s.clock.tickAsync(100);
+  t.deepEqual(await reply, { connected: true });
 });
 
 // ---------------------------------------------------------------------------------------------------------------

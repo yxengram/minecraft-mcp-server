@@ -201,7 +201,7 @@ Ready: use the same --host, --port and --username in your MCP client config
 
 要让 LLM 使用 `/give`、`/fill`、`/tp` 这类服务器命令，在 `args` 里加上 `"--allow-commands"`。不加时，`send-chat` 只发送普通聊天和聊天类命令 `/msg`、`/tell`、`/w`、`/me`、`/teammsg`、`/tm`，其他命令一律拒绝、什么都不发送；这样即使聊天内容诱使 LLM 去执行命令，也执行不了。只有这个启动参数能打开它：`set-policy` 和聊天都不能。
 
-完全重启客户端。客户端启动服务器后，机器人会加入世界。如果没有加入，见[故障排查（Troubleshooting）](#故障排查troubleshooting)。
+完全重启客户端。机器人在第一次调用工具时加入世界，而不是在客户端启动时：让 LLM 做一件需要机器人的事，例如问它在哪里。这第一次调用会多花几秒。如果机器人没有加入，见[故障排查（Troubleshooting）](#故障排查troubleshooting)。
 
 | 选项 | 默认值 | 含义 |
 |---|---|---|
@@ -238,15 +238,15 @@ API key 只从环境变量 `OPENROUTER_API_KEY` 读取，没有哪个选项接�
 
 `online-mode=true` 的服务器会核对 Microsoft 账号，以 `Failed to verify username!` 拒绝机器人。这时工具回复是 `The server checks Microsoft accounts (online mode); this bot joins with an offline account. See Accounts in the README`。
 
-离线账号的 UUID 只由名字决定。请给机器人起一个它自己的名字，不要用你自己或其他玩家的名字：同名时，机器人可能和那位玩家共用背包和位置，或者把对方挤下线。聊天也按这个 UUID 认人，局限见[聊天](#聊天)。
+离线账号的 UUID 只由名字决定。请给机器人起一个它自己的名字，不要用你自己或其他玩家的名字：同名时，机器人可能和那位玩家共用背包和位置，或者把对方挤下线。两个 MCP 客户端在同一个世界用同一个机器人名字也是这样：一方调用工具，就会把另一方的机器人挤下线，所以要各用各的名字。聊天也按这个 UUID 认人，局限见[聊天](#聊天)。
 
 ## 故障排查（Troubleshooting）
 先运行[检查连接](#检查连接)里的自检，`--host`、`--port`、`--username` 用客户端配置里同样的值。它尝试进入世界一次，报告查到的情况：`FAIL` 一行说明机器人没能进入的原因，说法与[机器人连不上](#机器人连不上)中的相同；其余几行说明服务器是不是别的 Minecraft 版本、key 是否可用。客户端的机器人在游戏里时，先完全退出 MCP 客户端：自检用同一个 `--username` 进入，同名的第二位玩家会把第一位挤下线（见[账号（Accounts）](#账号accounts)）。
 
 ### 去哪里看
-- **工具回复。**机器人断开时调用任何工具，都会先重新连接；连不上时，回复会说明原因。
+- **工具回复。**第一次调用工具时，机器人加入世界；机器人断开时调用任何工具，都会先重新连接。连不上时，回复会说明原因。
 - **`get-events`。**机器人进入游戏之后被踢出，会记为一个 `kicked` 事件。
-- **MCP 客户端的日志。**服务器把日志写到 stderr，格式是 `<时间> [minecraft] [mcp-server] [<级别>] <内容>`，例如 `Bot error [ECONNREFUSED]: …` 或 `Bot was kicked from server: …`。Claude Desktop 把它保存在 `~/Library/Logs/Claude/mcp-server-<key>.log`（macOS）和 `%APPDATA%\Claude\logs\mcp-server-<key>.log`（Windows），其中 `<key>` 是这个服务器在 `mcpServers` 下的键名（上面的例子里是 `minecraft`）。选项有误时，服务器改为只写一行不带时间的 `minecraft-mcp-autopilot: <错误>; run with --help for the options`，然后以 1 退出（带 `--check` 时为 2）。
+- **MCP 客户端的日志。**服务器把日志写到 stderr，格式是 `<时间> [minecraft] [mcp-server] [<级别>] <内容>`，例如 `Bot error [ECONNREFUSED]: …` 或 `Bot was kicked from server: …`。Claude Desktop 把它保存在 `~/Library/Logs/Claude/mcp-server-<key>.log`（macOS）和 `%APPDATA%\Claude\logs\mcp-server-<key>.log`（Windows），其中 `<key>` 是这个服务器在 `mcpServers` 下的键名（上面的例子里是 `minecraft`）。用扩展时，看同一文件夹里的 `main.log`，服务器的每一行以 `[UtilityProcess stderr]` 开头（在 macOS 上看到的）。选项有误时，服务器改为只写一行不带时间的 `minecraft-mcp-autopilot: <错误>; run with --help for the options`，然后以 1 退出（带 `--check` 时为 2）。
 
 ### 机器人连不上
 回复以 `Cannot connect to Minecraft server at <host>:<port>:` 开头，接着说明出了什么问题、该怎么做，括号里是依据的错误代码或消息。回复是英文的，下表原样引用；`<host>`、`<port>`、`<name>` 分别代表你的 `--host`、`--port`、`--username`。
@@ -284,7 +284,7 @@ API key 只从环境变量 `OPENROUTER_API_KEY` 读取，没有哪个选项接�
 ### 本能离线
 没有可用的决策模型时，机器人不会自己躲避、逃跑或进食。本能离线期间，每个危险只以一个 `instinct` 事件报告一次：`instinct offline (<error>: <message>): <dangers>; the bot does not act on its own, decide what to do`，由 LLM 来应对。在策略里关闭本能时，连报告也没有。
 
-服务器启动时和机器人每次进入游戏时都会核对 key：先核对 key 本身，再确认决策模型在 OpenRouter 的模型目录中。结果每变一次，就在 stderr 写一行，例如 `Decision model OFFLINE: OpenRouter rejected the API key (HTTP 401). The bot will not react to dangers by itself`，并写一个 `instinct` 事件，例如 `decision model offline: OpenRouter rejected the API key (HTTP 401); dangers are left to you`。机器人进入游戏之前，`get-policy` 的 `Decision model:` 一行也会显示结果（`key checked at HH:MM UTC`、`key not checked yet` 或 `OFFLINE (<reason>)`）。
+服务器启动时和机器人每次进入游戏时都会核对 key：先核对 key 本身，再确认决策模型在 OpenRouter 的模型目录中。结果每变一次，就在 stderr 写一行，例如 `Decision model OFFLINE: OpenRouter rejected the API key (HTTP 401). The bot will not react to dangers by itself`，并写一个 `instinct` 事件，例如 `decision model offline: OpenRouter rejected the API key (HTTP 401); dangers are left to you`。`get-policy` 的 `Decision model:` 一行也会显示结果（`key checked at HH:MM UTC`、`key not checked yet` 或 `OFFLINE (<reason>)`）。
 
 某些失败之后，服务器会先等一等再联系 OpenRouter，本能和聊天都一样。key 被拒绝（HTTP 401 或 403，来自决策请求或 key 的核对）之后，在 key 通过核对之前不发任何决策请求：机器人每次进入游戏时会核对，距上次核对满 10 分钟后本能或聊天再询问时也会核对。余额不足（HTTP 402）时，每 5 分钟只放行一个请求。HTTP 429 之后，按 OpenRouter 的 `Retry-After` 等待（1～60 秒）；没有这个头时从 2 秒开始翻倍，最多 30 秒。连续 3 次服务器或网络错误之后，从 2 秒开始翻倍，最多等 15 秒。超时、其他被拒绝的请求和无效的回答不会让它等待。等待期间不发送决策请求，调用立即以 `backoff` 失败，例如 `not calling OpenRouter for 7s more (HTTP 429)`，聊天改为按规则处理。每次开始等待在 stderr 写一行，并写一个 `instinct` 事件，例如 `decision model offline for 7 s (paused after HTTP 429); dangers are left to you`；之后连续的失败不再重复写。下一次成功的请求结束所有等待，并写 `decision model back online (offline for 42s)`。通过的 key 核对也一样，只有 HTTP 402 之后例外：核对看不出账户有没有余额，所以这种等待只在有请求成功时结束。
 

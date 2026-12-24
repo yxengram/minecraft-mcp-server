@@ -21,6 +21,30 @@ const VERSION_NUMBER = /\d+\.\d+(\.\d+)?/;
 export const CONNECT_TIMEOUT_MS = 30_000;
 // The server moves the player off the bed right after waking; look at where the head ended up after that (E-014).
 const WAKE_CHECK_DELAY_MS = 1000;
+/** How long after a join a call may wait for the chunks around the bot (E-058); on localhost they take about 1 s. */
+export const SURROUNDINGS_WAIT_MS = 3000;
+// 4 chunks each way: at least 64 blocks in every direction from the bot's own chunk.
+const SURROUNDINGS_CHUNKS = 4;
+
+/**
+ * Whether the chunks around the bot have arrived (E-058). The server leaves out the corners at its view distance, so the
+ * square stays one chunk inside it. A stand-in without a world counts as loaded.
+ */
+function surroundingsLoaded(bot: mineflayer.Bot): boolean {
+  const world = bot.world as unknown as { getColumn?: (chunkX: number, chunkZ: number) => unknown } | undefined;
+  const position = bot.entity?.position;
+  if (typeof world?.getColumn !== 'function' || !position) return true;
+  const viewDistance = (bot.game as { serverViewDistance?: number } | undefined)?.serverViewDistance ?? SURROUNDINGS_CHUNKS + 1;
+  const reach = Math.max(1, Math.min(SURROUNDINGS_CHUNKS, viewDistance - 1));
+  const centerX = Math.floor(position.x / 16);
+  const centerZ = Math.floor(position.z / 16);
+  for (let x = centerX - reach; x <= centerX + reach; x++) {
+    for (let z = centerZ - reach; z <= centerZ + reach; z++) {
+      if (!world.getColumn(x, z)) return false;
+    }
+  }
+  return true;
+}
 
 type ConnectionState = 'connected' | 'connecting' | 'disconnected';
 
@@ -228,6 +252,10 @@ export class BotConnection {
   private config: BotConfig;
   private callbacks: ConnectionCallbacks;
   private isReconnecting = false;
+  // Whether this process has tried to join yet: the first attempt needs no reconnect delay (E-058).
+  private hasTried = false;
+  // The bot that has just joined, until its surroundings have loaded or SURROUNDINGS_WAIT_MS is over (E-058).
+  private arriving: { bot: mineflayer.Bot; since: number } | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   // An attempt that is never answered sends no event at all, so only a timer can end it (E-021).
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -336,6 +364,7 @@ export class BotConnection {
       defaultChatPatterns: false,
     };
 
+    this.hasTried = true;
     this.clearConnectTimer();
     // A new attempt may reach a server that has changed since the last join (E-030), or another world (E-041).
     this.serverVersion = null;
@@ -494,6 +523,7 @@ export class BotConnection {
       this.failure = null;
       this.failureRecordedFor = null;
       this.state = 'connected';
+      this.arriving = { bot, since: Date.now() };
       this.callbacks.onLog('info', 'Bot spawned in world');
       // Before the setup, which an unsupported version is the likeliest to break (E-030).
       this.checkServerVersion(bot);
@@ -772,6 +802,12 @@ export class BotConnection {
       return;
     }
 
+    if (!this.hasTried) {
+      this.callbacks.onLog('info', `Joining ${this.config.host}:${this.config.port}...`);
+      this.connect();
+      return;
+    }
+
     this.isReconnecting = true;
     this.state = 'connecting';
     this.callbacks.onLog('info', `Attempting to reconnect to Minecraft server in ${this.reconnectDelayMs}ms...`);
@@ -791,13 +827,19 @@ export class BotConnection {
     }, this.reconnectDelayMs);
   }
 
+  /**
+   * Every tool call goes through here. The first one of this process joins the game (E-058), and one made while
+   * disconnected reconnects. A call made during an attempt waits for that attempt, as clients often send several at once.
+   */
   async checkConnectionAndReconnect(): Promise<{ connected: boolean; message?: string }> {
     const currentState = this.state;
 
-    if (currentState === 'disconnected') {
-      // Every record made from here on belongs to the attempt this call starts; an older one says nothing about it.
-      const earlierFailure = this.failure;
-      this.attemptReconnect();
+    if (currentState !== 'connected') {
+      const startsAttempt = currentState === 'disconnected';
+      // Every record made from here on belongs to the attempt this call starts; an older one says nothing about it. An
+      // attempt under way may already have its record, and by the time it has ended the record is its own.
+      const earlierFailure = startsAttempt ? this.failure : null;
+      if (startsAttempt) this.attemptReconnect();
 
       const maxWaitTime = this.reconnectDelayMs + 5000;
       const pollInterval = 100;
@@ -806,8 +848,9 @@ export class BotConnection {
       const failureOfThisAttempt = () => (this.state === 'disconnected' && this.failure !== earlierFailure ? this.failure : null);
 
       while (Date.now() - startTime < maxWaitTime) {
-        if (this.state === 'connected') {
-          return { connected: true };
+        if (this.isConnected()) {
+          await this.waitForSurroundings();
+          if (this.isConnected()) return { connected: true };
         }
         // Reply as soon as the attempt has failed, with the reason, instead of waiting out the full time (E-028).
         const failure = failureOfThisAttempt();
@@ -816,6 +859,10 @@ export class BotConnection {
       }
       const failure = failureOfThisAttempt();
       if (failure) return { connected: false, message: this.describeFailure(failure) };
+
+      if (!startsAttempt && this.state === 'connecting') {
+        return { connected: false, message: 'Bot is connecting to the Minecraft server. Please wait a moment and try again.' };
+      }
 
       // Neither joined nor failed yet, for example still in the handshake: only the general checklist is known.
       const errorMessage =
@@ -829,11 +876,23 @@ export class BotConnection {
       return { connected: false, message: errorMessage };
     }
 
-    if (currentState === 'connecting') {
-      return { connected: false, message: 'Bot is connecting to the Minecraft server. Please wait a moment and try again.' };
-    }
+    await this.waitForSurroundings();
+    // The bot left while this call waited: it reconnects, as a call made after that would.
+    return this.isConnected() ? { connected: true } : this.checkConnectionAndReconnect();
+  }
 
-    return { connected: true };
+  /**
+   * The spawn comes before the first chunk, so a call made right after a join would find "not loaded" or miss part of the
+   * land (E-058). It waits for the chunks around the bot, up to SURROUNDINGS_WAIT_MS after the join; later calls do not.
+   */
+  private async waitForSurroundings(): Promise<void> {
+    const arriving = this.arriving;
+    if (!arriving) return;
+    const { bot, since } = arriving;
+    while (this.bot === bot && this.isConnected() && Date.now() - since < SURROUNDINGS_WAIT_MS && !surroundingsLoaded(bot)) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    if (this.arriving === arriving) this.arriving = null;
   }
 
   cleanup(): void {
