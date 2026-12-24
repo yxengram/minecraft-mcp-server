@@ -2221,7 +2221,7 @@ test.serial('E-039 (1): a call the budget stops sends no notification once it ha
   t.deepEqual(errors.map(error => error.message), []);
 });
 
-// The SDK (1.27.1) drops a handler's notifications once its request was cancelled, so this checks that drop as the
+// The SDK (1.32.2) drops a handler's notifications once its request was cancelled, so this checks that drop as the
 // client sees it, not the factory's timer (the budget case above does that).
 test.serial('E-039 (1): once the client cancels a call no notification goes out', async (t) => {
   const clock = useClock(t);
